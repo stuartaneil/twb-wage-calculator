@@ -222,6 +222,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   footer .buttons { display: flex; gap: 10px; margin: 6px 0 16px; flex-wrap: wrap; }
   footer button { padding: 8px 16px 5px; border: 1.5px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font-family: var(--display); font-weight: 400; font-size: 17px; letter-spacing: 2px; cursor: pointer; }
   footer button:hover { background: var(--ink); color: var(--paper); }
+  footer button:disabled, footer button:disabled:hover { opacity: .45; cursor: default; background: transparent; color: var(--ink); }
   footer a { color: var(--red); }
   .fine { margin-top: 8px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -308,6 +309,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
       background: #282530; background: radial-gradient(circle at 38% 32%, #898173 0, #282530 55%, #1A1821 100%); box-shadow: 0 0 0 1px rgba(14,13,17,.35), 0 1px 0 #FFFFFF; }
     .field:focus-within .label::before { background: #E0483A; background: radial-gradient(circle at 40% 35%, #FFD9D2 0, #E0483A 50%, #8E2418 100%);
       box-shadow: 0 0 0 1px rgba(168,95,34,.55), 0 0 7px 1px rgba(240,170,70,.75); }
+
+    /* a field that has to be chosen before any figure is shown */
+    .field.needs { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), var(--shadow); }
 
     /* ---- the housing: a dark board unit holding the flaps and the two keys ---- */
     .roller { grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; padding: 6px; border-radius: 12px;
@@ -437,6 +441,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   /* Windows contrast themes replace backgrounds and drop shadows: give the flaps, the slider and the meters edges */
   @media (forced-colors: active) {
     .roll-window { outline: 1px solid CanvasText; }
+    .field.needs { outline: 2px solid Highlight; }
     .roll-window .row.cur { border-top: 1px solid CanvasText; border-bottom: 1px solid CanvasText; }
     .slider input[type=range]::-webkit-slider-runnable-track { background: CanvasText; }
     .slider input[type=range]::-moz-range-track { background: CanvasText; }
@@ -454,7 +459,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   <div class="wrap">
     <div class="brand">Third Wave BBQ &middot; Head Office</div>
     <h1>Minimum Compliant Wage Calculator</h1>
-    <p class="sub">Works out the lowest wage the <b>Restaurant Industry Award 2020 (MA000119)</b> allows for a role, using the award's minimum rates in force from <b>1 July 2026</b>, for anyone hired from 9 November 2026 to 30 June 2027. Set each field to match the position you are hiring and the figure updates as you go. Anything we offer must be at or above it.</p>
+    <p class="sub">Works out the lowest wage the <b>Restaurant Industry Award 2020 (MA000119)</b> allows for a role, using the award's minimum rates in force from <b>1 July 2026</b>, for anyone hired from 9 November 2026 to 30 June 2027. Choose the venue state and the weekdays rostered first - no figure is shown until both are set - then set each field to match the position you are hiring; the figure updates as you go. Anything we offer must be at or above it.</p>
   </div>
 </header>
 
@@ -1054,6 +1059,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     return o;
   }
 
+  /* The two inputs with no safe default: the venue state picks the public holiday calendar and the weekdays rostered
+     decide how many of those holidays land on the roster. The page shows no figure until both are chosen, so a
+     figure can never be read off a default nobody picked. calculate() keeps its own fallbacks for scripted use. */
+  var WEEKDAY_MODES = { dearest: 1, late: 1, early: 1 };
+  function missingChoices(inp) {
+    var out = [];
+    inp = inp || {};
+    if (!PH.hasOwnProperty(inp.state)) out.push('state');
+    if (!WEEKDAY_MODES.hasOwnProperty(inp.weekdays)) out.push('weekdays');
+    return out;
+  }
+
   function calculate(rawInp, noSuggest) {
     var inp = normalise(rawInp);
     var cls = classify(inp);
@@ -1199,13 +1216,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     return out.slice(0, 3);
   }
 
-  var api = { AWARD: AWARD, PH: PH, POSITIONS: POSITIONS, GRADE_NAMES: GRADE_NAMES, SHIFT: SHIFT, classify: classify, calculate: calculate,
+  var api = { AWARD: AWARD, PH: PH, POSITIONS: POSITIONS, GRADE_NAMES: GRADE_NAMES, SHIFT: SHIFT, classify: classify, calculate: calculate, missingChoices: missingChoices,
               sepRange: sepRange, normalise: normalise, patternsFor: patternsFor, daysPerWeek: daysPerWeek, rate: rate, cents: cents,
               weekdayOf: weekdayOf, eveningHours: eveningHours, splitWeek: splitWeek, calendar: calendar, isoOf: isoOf, WIN_COUNT: WIN_COUNT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WageEngine = api;
 })(this);
 
-window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
+window.WAGE_CALC_EDITION = 'Edition 4, 14 December 2026.';
 </script>
 <script>
 (function () {
@@ -1216,9 +1233,13 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
   var STALE = new Date() >= new Date(+UB[0], +UB[1] - 1, +UB[2]);
   var STALE_MSG = 'OUT OF DATE: this copy uses the award rates from ' + E.AWARD.ratesFrom + ', which stopped applying after ' + E.AWARD.ratesTo + '. Do not set or check any wage with it - get the current edition from Head Office.';
   var DEFAULTS = { employment: 'fulltime', position: 'assistant_manager', weekends: 'every', worksPublicHolidays: true, adminDuties: true, supervises: true,
-                   hours: 45, state: 'VIC', shift: 'by11', weekdays: 'dearest', weekendShift: 'equal', qualification: 'auto', supervisoryCourse: false };
+                   hours: 45, state: '', shift: 'by11', weekdays: '', weekendShift: 'equal', qualification: 'auto', supervisoryCourse: false };
+  // The venue state and the weekdays rostered have no default and are asked for every time the page opens (never
+  // restored from the last visit): no figure is shown until both are chosen, so none can come from a setting nobody picked.
+  var ASK = { state: 'the venue state', weekdays: 'the weekdays rostered' };
   var restored = load();
   var state = restored ? merge(clone(DEFAULTS), restored) : clone(DEFAULTS);
+  for (var askKey in ASK) state[askKey] = DEFAULTS[askKey];
   var lastResult = null, rollers = {}, workingOpen = false, hoursByType = { fulltime: null, casual: null }, hoursNotice = '';
 
   function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
@@ -1256,7 +1277,12 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     }
     return opts;
   }
+  function needNote(key) { return function () { return state[key] === '' ? 'Choose this first: no figure is shown until the venue state and the weekdays rostered are both set.' : ''; }; }
   var FIELDS = [
+    { key: 'state', label: 'Venue state (public holiday calendar)',
+      options: function () { var o = [{ v: 'VIC', l: 'Victoria' }, { v: 'QLD_GC', l: 'Queensland - Gold Coast' }, { v: 'QLD_BNE', l: 'Queensland - Brisbane' }, { v: 'WA', l: 'Western Australia' }]; return state.state === '' ? [{ v: '', l: 'Choose the venue state' }].concat(o) : o; },
+      hint: function () { return 'Sets the public holiday calendar. Each state has its own holidays, and Brisbane and the Gold Coast have different show days.'; },
+      note: needNote('state') },
     { key: 'employment', label: 'Employment type', options: function () { return [{ v: 'fulltime', l: 'Full-time (salaried)' }, { v: 'casual', l: 'Casual' }]; },
       hint: function () { return 'Full-time is priced as an annualised salary under clause 20. Casual is priced at casual hourly rates (25% loading; no paid annual or personal leave, though casuals do get 10 days\' paid family and domestic violence leave a year under the NES).'; },
       note: function () { return hoursNotice; }, noteAlert: true },
@@ -1264,6 +1290,10 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
       hint: function () { return 'Pick the PD. The award level is worked out from the PD and the duty questions below - you do not enter it.'; } },
     { key: 'weekends', label: 'Works weekends', options: function () { return [{ v: 'none', l: 'No' }, { v: 'every', l: 'Yes - every Saturday and Sunday' }, { v: 'alternate', l: 'Every second weekend' }, { v: 'saturday', l: 'Saturdays only' }]; },
       hint: function () { return 'Full-time: Saturday 125%, Sunday 150%. Casuals: Saturday 150%; Sunday 150% (Levels 1-2) or 175% (Levels 3-6).'; } },
+    { key: 'weekdays', label: 'Weekdays rostered',
+      options: function () { var o = [{ v: 'dearest', l: 'Whichever costs most (safest)' }, { v: 'late', l: 'Later in the week (e.g. Wed to Fri)' }, { v: 'early', l: 'Earlier in the week (e.g. Mon to Wed)' }]; return state.weekdays === '' ? [{ v: '', l: 'Choose the weekdays' }].concat(o) : o; },
+      hint: function () { return 'Fridays and Mondays/Tuesdays carry most public holidays, so which weekdays are worked changes the cost. The safest setting prices every combination of weekdays and keeps the dearest.'; },
+      note: needNote('weekdays') },
     { key: 'worksPublicHolidays', label: 'Works public holidays', options: function () { return [{ v: false, l: 'No - rostered off on public holidays' }, { v: true, l: 'Yes' }]; },
       note: function () { return stipulationShort(); } },
     { key: 'adminDuties', label: 'Rostering, ordering or daily reconciliation duties', options: function () { return [{ v: false, l: 'No' }, { v: true, l: 'Yes' }]; },
@@ -1274,14 +1304,9 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
       hint: function () { return state.employment === 'casual' ? 'Casuals can be engaged for up to 38 hours a week and 12 hours a day; anything beyond is overtime.' : 'Full-time ordinary hours are 38 a week; every rostered hour above 38 is overtime at 150% to 200% (clause 23), which the salary must cover. Hours above 38 must also be reasonable (Fair Work Act s 62).'; } }
   ];
   var ADVANCED = [
-    { key: 'state', label: 'Venue state (public holiday calendar)', short: function (o) { return o.l; },
-      options: function () { return [{ v: 'VIC', l: 'Victoria' }, { v: 'QLD_GC', l: 'Queensland - Gold Coast' }, { v: 'QLD_BNE', l: 'Queensland - Brisbane' }, { v: 'WA', l: 'Western Australia' }]; } },
     { key: 'shift', label: 'Weekday shift times', short: function (o) { return o.l.replace(/ \(.*\)/, ''); },
       options: function () { return [{ v: 'by10', l: 'Finishing by 10pm' }, { v: 'by11', l: 'Finishing by 11pm (1 hour after 10pm)' }, { v: 'midnight', l: 'Finishing at midnight (2 hours after 10pm)' }, { v: 'early5', l: 'Starting at 5am (1 hour before 6am)' }, { v: 'early4', l: 'Starting at 4am (2 hours before 6am)' }]; },
       hint: function () { return 'Monday to Friday only: +$' + E.AWARD.lateNight.tenToMidnight.toFixed(2) + ' an hour between 10pm and midnight and +$' + E.AWARD.lateNight.midnightToSix.toFixed(2) + ' an hour between midnight and 6am, on top of the ordinary rate (Table 8). Saturday, Sunday and public holiday hours are paid at the day rate with no time-of-day addition (one penalty only, clause 24.3). Assumes no shift runs past midnight.'; } },
-    { key: 'weekdays', label: 'Weekdays rostered', short: function (o) { return o.v === 'dearest' ? 'dearest weekdays' : o.l; },
-      options: function () { return [{ v: 'dearest', l: 'Whichever costs most (safest)' }, { v: 'late', l: 'Later in the week (e.g. Wed to Fri)' }, { v: 'early', l: 'Earlier in the week (e.g. Mon to Wed)' }]; },
-      hint: function () { return 'Fridays and Mondays/Tuesdays carry most public holidays, so which weekdays are worked changes the cost. The safest setting prices every combination of weekdays and keeps the dearest.'; } },
     { key: 'weekendShift', label: 'Weekend shift length', short: function (o) { return o.v === 'equal' ? 'even shift lengths' : o.l; }, options: weekendShiftOptions,
       coerce: function (opts) { var best = 0; for (var i = 0; i < opts.length; i++) if (typeof opts[i].v === 'number' && opts[i].v <= state.weekendShift) best = i; return best; },
       hint: function () { return 'Longer Saturday and Sunday shifts cost more: every hour moved from a weekday to the weekend is paid at weekend or overtime rates. Set this to the longest weekend shift the role will actually work.'; } },
@@ -1366,6 +1391,9 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     this.next.textContent = i < opts.length - 1 ? opts[i + 1].l : '';
     this.cur.textContent = opts[i].l;
     this.idx.textContent = (i + 1) + ' / ' + opts.length;
+    var unset = opts[i].v === '';                                     // only the venue state and the weekdays can be
+    this.el.className = unset ? 'field needs' : 'field';
+    if (unset) this.win.setAttribute('aria-invalid', 'true'); else this.win.removeAttribute('aria-invalid');
     // a key about to disable itself would drop keyboard focus to the page: hand it to the field instead
     var ae = document.activeElement;
     if ((i === 0 && ae === this.up) || (i === opts.length - 1 && ae === this.down)) this.win.focus({ preventScroll: true });
@@ -1473,7 +1501,7 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     var slot = document.getElementById('restoredSlot');
     if (!restored || same(state, DEFAULTS)) { slot.innerHTML = ''; return; }
     var hidden = nonDefaultAdvanced();
-    slot.innerHTML = '<div class="restored" id="restored">Showing the inputs from the last time this page was used on this computer' + (hidden.length ? ', including these changed assumptions: ' + esc(hidden.join('; ')) : '') + '. <button type="button" id="restoredReset">Reset to defaults</button><button type="button" id="restoredOk">Keep them</button></div>';
+    slot.innerHTML = '<div class="restored" id="restored">Showing the inputs from the last time this page was used on this computer' + (hidden.length ? ', including these changed assumptions: ' + esc(hidden.join('; ')) : '') + '. The venue state and the weekdays rostered are asked for each time. <button type="button" id="restoredReset">Reset to defaults</button><button type="button" id="restoredOk">Keep them</button></div>';
     document.getElementById('restoredReset').addEventListener('click', reset);
     document.getElementById('restoredOk').addEventListener('click', function () { slot.innerHTML = ''; });
     if (hidden.length) document.getElementById('advanced').open = true;
@@ -1488,7 +1516,9 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
       if (indexOf(opts, state[k]) < 0) state[k] = opts[d.coerce ? d.coerce(opts) : 0].v;
     }
   }
-  function compute() { lastResult = E.calculate(engineInput()); }
+  function missing() { return E.missingChoices(state); }
+  function askText() { return missing().map(function (k) { return ASK[k]; }).join(' and '); }
+  function compute() { lastResult = missing().length ? null : E.calculate(engineInput()); }
 
   /* ---------- results ---------- */
   function countText(n) { var w = Math.floor(n + 1e-9), part = n - w; return part > 0.01 ? w + ' and a Christmas Eve evening' : String(w); }
@@ -1532,7 +1562,20 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     return b ? dayList(a) + ' and ' + dayList(b) + ' in alternate weeks' : dayList(a);
   }
 
+  // Shown in place of every result card while the venue state or the weekdays rostered is still to be chosen.
+  function renderAsk() {
+    var two = missing().length > 1, html = '<div class="card headline" id="headline">';
+    if (STALE) html += '<div class="flag red" style="margin:0 0 10px">' + esc(STALE_MSG) + '</div>';
+    html += '<h2>No figure yet</h2><div class="cap" id="needChoices">Choose <b>' + esc(askText()) + '</b> - the ' + (two ? 'two fields' : 'field') + ' outlined in red. No figure is shown until ' + (two ? 'both are' : 'it is') + ' set.</div>';
+    html += '<div class="flag">The venue state sets the public holiday calendar, and the weekdays rostered decide how many of those holidays land on the roster. Neither has a safe default: the same role prices differently in each state and on each set of weekdays.</div></div>';
+    document.getElementById('result').innerHTML = html;
+    stickyBar.innerHTML = (STALE ? '<span><b>OUT OF DATE</b></span>' : '') + '<span>No figure yet: choose ' + esc(askText()) + '</span>';
+    document.getElementById('live').textContent = 'No figure yet. Choose ' + askText() + '.';
+  }
+
   function renderResult(r) {
+    document.getElementById('copyBtn').disabled = !r;
+    if (!r) { renderAsk(); return; }
     var inp = r.input, c = r.classification, ft = !!r.fulltime, ph = r.publicHolidays, html = '', i;
     // headline
     html += '<div class="card headline" id="headline">';
@@ -1545,7 +1588,7 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
       } else {
         html += '<h2>Minimum compliant wage - annualised salary</h2><div class="num' + (STALE ? ' void' : '') + '">' + money(f.headline) + '</div><div class="cap">a year plus superannuation, at the award rates in force from 1 July 2026: the lowest annualised salary the award allows for this role and roster until the July 2027 award increase</div>';
       }
-      html += '<div class="kv"><span>about <b>' + money(f.headline / 52) + '</b> a week</span><span><b>Level ' + c.level + '</b> - ' + esc(c.gradeName) + '</span><span>base rate <b>' + money2(c.hourly) + '</b> an hour</span><span><b>' + inp.hours + ' hours</b> a week: ' + esc(rosterText(r)) + '</span></div>';
+      html += '<div class="kv"><span>about <b>' + money(f.headline / 52) + '</b> a week</span><span><b>Level ' + c.level + '</b> - ' + esc(c.gradeName) + '</span><span>base rate <b>' + money2(c.hourly) + '</b> an hour</span><span><b>' + inp.hours + ' hours</b> a week: ' + esc(rosterText(r)) + '</span><span><b>' + esc(ph.calendar) + '</b> public holidays</span></div>';
       if (f.floorBinds) html += '<div class="flag">The roster itself costs less than this under the award, but clause 20.1(a) sets the entry price for any annualised salary at 125% of the award weekly rate x 52 = ' + money(f.entryFloor) + ', so that is the minimum.</div>';
       var extras = [];
       if (f.onDaysOffMax > 0.01) extras.push('<b>Public holidays on days off.</b> On the roster priced ' + (f.onDaysOff > 0.01 ? countText(f.onDaysOff) : 'none') + ' of the year\'s holidays fall on this person\'s days off; on other weekday patterns up to ' + countText(f.onDaysOffMax) + ' can. For each, a paid day off within 28 days, an extra day of annual leave, or an extra day\'s pay - at least 7.6 hours at the award rate, a day of the salary (' + money(f.dayPay) + ') being the safer reading (clause 30.3).');
@@ -1557,7 +1600,7 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     } else {
       var k = r.casual;
       html += '<h2>Minimum compliant pay - casual</h2><div class="num' + (STALE ? ' void' : '') + '">' + money(k.headline) + '</div><div class="cap">a week for this pattern, plus superannuation - about ' + money(k.annualEquivalent) + ' over 12 months including public holidays</div>';
-      html += '<div class="kv"><span><b>Level ' + c.level + '</b> - ' + esc(c.gradeName) + '</span><span>base rate <b>' + money2(c.hourly) + '</b> + 25% casual loading</span><span><b>' + inp.hours + ' hours</b> a week: ' + esc(rosterText(r)) + '</span></div>';
+      html += '<div class="kv"><span><b>Level ' + c.level + '</b> - ' + esc(c.gradeName) + '</span><span>base rate <b>' + money2(c.hourly) + '</b> + 25% casual loading</span><span><b>' + inp.hours + ' hours</b> a week: ' + esc(rosterText(r)) + '</span><span><b>' + esc(ph.calendar) + '</b> public holidays</span></div>';
       html += '<div class="flag">Minimum hourly rates at this level: Monday to Friday <b>' + money2(k.rates.weekday) + '</b> (10pm to midnight ' + money2(k.rates.lateWeekday) + '; midnight to 6am ' + money2(k.rates.earlyWeekday) + '), Saturday <b>' + money2(k.rates.saturday) + '</b>, Sunday <b>' + money2(k.rates.sunday) + '</b>, public holiday <b>' + money2(k.rates.publicHoliday) + '</b>. Overtime (over 38 hours a week or 12 a day) is paid at the Table 7 rates without the casual loading: Monday to Friday ' + money2(k.rates.overtimeWeekday[0]) + ', then ' + money2(k.rates.overtimeWeekday[1]) + ' after 2 hours; Saturday ' + money2(k.rates.overtimeSaturday[0]) + ', then ' + money2(k.rates.overtimeSaturday[1]) + '; Sunday ' + money2(k.rates.overtimeSunday) + '. Minimum engagement 2 hours.</div>';
       html += '<div class="flag">These hourly rates change from the first full pay period starting on or after 1 July 2027: re-check them on the July 2027 edition of this page.</div>';
     }
@@ -1676,11 +1719,13 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
 
   /* ---------- summary text, print, reset ---------- */
   function summaryText() {
+    if (!lastResult) return 'No figure yet: choose ' + askText() + '.';
     var r = lastResult, inp = r.input, c = r.classification, lines = [];
     if (STALE) lines.push(STALE_MSG);
     lines.push('MINIMUM COMPLIANT WAGE - Restaurant Industry Award 2020 (MA000119), rates from 1 July 2026, for hires from 9 Nov 2026 to 30 Jun 2027');
     lines.push('Position: ' + posInfo(inp.position).label + ' | ' + (inp.employment === 'casual' ? 'Casual' : 'Full-time') + ' | ' + inp.hours + ' hours a week: ' + rosterText(r));
     lines.push('Weekends: ' + ({ none: 'no', every: 'every Saturday and Sunday', alternate: 'every second weekend', saturday: 'Saturdays only' })[inp.weekends] + ' | Public holidays: ' + (inp.worksPublicHolidays ? 'worked' : 'not worked') + ' | Rostering/ordering/reconciliation: ' + (inp.adminDuties ? 'yes' : 'no') + ' | Supervises/trains: ' + (inp.supervises ? 'yes' : 'no'));
+    lines.push(findDef('state').label + ': ' + rollers.state.current().l + ' | ' + findDef('weekdays').label + ': ' + rollers.weekdays.current().l);
     var parts = []; for (var i = 0; i < ADVANCED.length; i++) parts.push(ADVANCED[i].label + ': ' + rollers[ADVANCED[i].key].current().l);
     lines.push('Assumptions: ' + parts.join('; '));
     lines.push('Classification: Level ' + c.level + ' - ' + c.gradeName + ' (' + money2(c.weekly) + '/wk, ' + money2(c.hourly) + '/hr)');
@@ -1701,6 +1746,7 @@ window.WAGE_CALC_EDITION = 'Edition 3, 9 November 2026.';
     return lines.join('\n');
   }
   document.getElementById('copyBtn').addEventListener('click', function () {
+    if (!lastResult) return;
     var txt = summaryText(), btn = this;
     function done() {                         // keep the button's width so Print and Reset do not slide under the pointer
       btn.style.minWidth = btn.getBoundingClientRect().width + 'px'; btn.textContent = 'Copied';
